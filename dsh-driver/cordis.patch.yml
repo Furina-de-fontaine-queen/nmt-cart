@@ -1,0 +1,39 @@
+# dsh-driver — Cordis bundle patch.
+#
+# This single row activates the Host plugin. From apply() in src/index.js the
+# plugin registers the nmt_* tools on `ctx.tools` and the bundled `nmt-driver`
+# skill on `ctx.skills` (src/skills/bundled-skill.js). Implemented:
+# `nmt_selfcheck`, `nmt_cylinder`, `nmt_servo2`, `nmt_servo3`, `nmt_camera_frame`
+# and the bundled skill.
+#
+# The config block documents the planned row configuration. Change these values
+# for the host machine (serial device, camera backend, frame output directory).
+- insert:
+    - id: dsh-driver
+      name: 'dsh-driver'
+      config:
+        # Serial link to the NMT training board. WSL: attach the USB serial
+        # adapter first (usbipd attach --wsl --busid <id>).
+        serialPort: '/dev/ttyUSB0'
+        baudRate: 115200
+        # A reply ends after this much serial silence; the firmware does not
+        # always emit a fixed terminator. These idle/timeout values are for
+        # normal actions; `test` actions are longer and must relax them per
+        # action (the project's Python scripts use idle 2.0–2.5 s / total 40 s).
+        commandIdleMs: 1200
+        commandTimeoutMs: 10000
+        # Camera backend: 'auto' picks a Linux /dev/video* node, else the
+        # Windows DirectShow path when DSH runs under WSL, else an HTTP
+        # snapshot endpoint. Force one with 'v4l2' | 'windows' | 'http'.
+        cameraBackend: 'auto'
+        # DirectShow friendly name on this machine (Windows side of WSL).
+        cameraName: 'c922 Pro Stream Webcam'
+        cameraDevice: '/dev/video0'
+        cameraSnapshotUrl: ''
+        # Empty string: auto-discover ffmpeg (PATH, or the ffmpeg.exe bundled
+        # by the Windows `imageio-ffmpeg` Python package under WSL).
+        ffmpegPath: ''
+        videoSize: '1280x720'
+        captureTimeoutMs: 15000
+        # Empty string: write captured frames under the OS temporary directory.
+        frameDirectory: ''

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "NMT Driver",
+    "description": "Host tools and a bundled skill for the NMT training cart: one-shot connectivity self-check, air cylinder, SERVO2 and SERVO3 state control, plus camera-frame capture."
+  }
+}

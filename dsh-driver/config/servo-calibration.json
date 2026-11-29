@@ -1,0 +1,12 @@
+{
+  "servo2": {
+    "min":   { "softwareDeg": -80, "servoDeg": 100 },
+    "reset": { "softwareDeg": 0,   "servoDeg": 180 },
+    "max":   { "softwareDeg": 0,   "servoDeg": 180 }
+  },
+  "servo3": {
+    "min":   { "softwareDeg": 0,   "servoDeg": 0 },
+    "reset": { "softwareDeg": 0,   "servoDeg": 0 },
+    "max":   { "softwareDeg": 180, "servoDeg": 180 }
+  }
+}

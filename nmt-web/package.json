@@ -1,0 +1,10 @@
+{
+  "name": "nmt-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NMT 训练小车 Web 控制台：两个舵机方向控制 + 气杆切换 + 摄像头实时画面（复用 dsh-driver 的串口/协议/摄像头库，无运行时依赖）",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

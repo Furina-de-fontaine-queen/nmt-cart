@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "NMT Driver Agent Preset",
+    "description": "Declares the NMT Driver agent preset: a dedicated Agent that can only use the dsh-driver nmt_* tools, with the bundled nmt-driver operation manual injected as its system prompt."
+  }
+}

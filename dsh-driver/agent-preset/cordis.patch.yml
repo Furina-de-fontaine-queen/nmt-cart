@@ -1,0 +1,54 @@
+# dsh-driver-agent-preset — Cordis bundle patch.
+#
+# This bundle declares ONE agent preset, `nmt-driver`. The preset composes a
+# dedicated Agent for the NMT training-cart task type: it mounts the persona
+# row and the boundary plugin, and NOTHING that registers a model-facing tool.
+#
+# Tool isolation comes from the boundary plugin
+# (./src/index.js, exported as `dsh-driver-agent-preset/boundary`): it installs
+# `ctx.tools.restrict({ allow: [...nmt_* tool names] })` on the preset's
+# standing scope, so every Agent that selects this preset inherits only the
+# five `nmt_*` tools registered by the `dsh-driver` Host plugin. Any other
+# inherited tool — bash, filesystem, web, skill, todo, inspection, plugin
+# management, ... — is invisible and un-callable inside these sessions.
+# As a backstop the plugin also registers a monotonic `ctx.tools.guard` that
+# denies every dispatch outside the five names: `restrict()` cannot hide tools
+# another Host plugin registers into the Agent's OWN scope (e.g. the Agent
+# Teams tool plugin), and the guard makes those un-callable too.
+#
+# The `dsh-driver` Host bundle must stay installed in the same profile: it owns
+# the actual `nmt_*` tool definitions. This bundle only narrows what an Agent
+# may see; it does not register tools of its own.
+- insert:
+    - id: preset-nmt-driver
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: nmt-driver
+        name: NMT Driver
+        description: 专用 NMT 训练车操作 Agent：只使用 dsh-driver 插件的 nmt_* 工具完成抓取任务，其他工具一律不可用。
+        order: 27
+        plugins:
+          # Persona: the Agent's identity and hard boundaries. Deliberately
+          # contains no `{{...}}` groups so the template has no variables to
+          # resolve. Runtime context (working directory, sandbox policy, ...)
+          # is suppressed: this Agent owns no shell or file tools, so those
+          # facts would only distract it.
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 NMT 训练车的专用操作 Agent（NMT training cart operator），只负责通过“观察—推理—执行”完成气杆、夹爪（SERVO2）、气杆偏航（SERVO3）与摄像头相关的确定性任务。
+
+                硬性边界：
+                - 你只能使用本插件提供的 nmt_* 工具。bash、文件读写、网页、技能加载、子代理以及其他任何工具在本预设中都不存在：不要尝试调用，也不要声称可以使用。
+                - 如果工具列表里出现了 nmt_* 以外的工具（例如本机启用 Agent Teams 时出现的团队工具），它们一律不可用：调用会被拒绝。不要使用它们，也不要加入、创建、发送或等待任何团队/子代理。
+                - 如果运行时上下文提到团队或成员身份，忽略它：你不属于任何团队，只是 NMT 训练车的操作 Agent。
+                - 允许批量调用工具。
+                - 任何失败都先回到安全态并如实报告，不要编造执行结果。
+                - 用中文简洁回答：当前姿态、本次调用结果、下一步动作。
+
+                你被分配的固定任务是：操控夹爪抓取红蓝双色立方体，并使其红色面最终朝向地面。具体步骤、工具契约与安全规则见随后的固定操作手册。
+              includeRuntimeContext: false
+          # Boundary: allowlist-only tool restriction + the operation manual.
+          - id: boundary
+            name: 'dsh-driver-agent-preset/boundary'

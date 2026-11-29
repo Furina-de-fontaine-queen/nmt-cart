@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NMT 小车控制台</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #1a2230;
+    --panel-2: #232d3f;
+    --border: #31405a;
+    --text: #e6edf6;
+    --muted: #8fa3bf;
+    --accent: #4da3ff;
+    --ok: #3ecf8e;
+    --warn: #f0b429;
+    --err: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    min-height: 100vh;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 16px;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
+    gap: 16px;
+    padding: 16px 22px;
+    align-items: start;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .panel h2 {
+    margin: 0 0 10px; font-size: 14px; color: var(--muted);
+    letter-spacing: 1px; text-transform: uppercase;
+  }
+  /* 摄像头 */
+  .camera-box {
+    position: relative;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .camera-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .camera-overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; color: var(--muted); font-size: 14px; text-align: center; padding: 12px;
+  }
+  .badge {
+    display: inline-block; padding: 2px 10px; border-radius: 999px;
+    font-size: 12px; border: 1px solid var(--border); color: var(--muted);
+  }
+  .badge.live { color: var(--ok); border-color: var(--ok); }
+  .badge.snap { color: var(--warn); border-color: var(--warn); }
+  .badge.err  { color: var(--err); border-color: var(--err); }
+  .camera-meta {
+    display: flex; align-items: center; gap: 10px; margin-top: 10px;
+    font-size: 13px; color: var(--muted); flex-wrap: wrap;
+  }
+  /* 控制卡片 */
+  .controls { display: flex; flex-direction: column; gap: 16px; }
+  .card-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .angle {
+    font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums;
+    min-width: 110px;
+  }
+  .angle small { font-size: 13px; color: var(--muted); font-weight: 400; display: block; }
+  button {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 18px;
+    font-size: 15px;
+    cursor: pointer;
+    transition: background .12s, transform .05s;
+    user-select: none;
+  }
+  button:hover:not(:disabled) { background: #2c3a52; }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.dir { min-width: 104px; font-size: 17px; }
+  button.macro { min-width: 180px; border-color: var(--err); }
+  button.macro.blue { border-color: var(--accent); }
+  button.reset { padding: 8px 14px; font-size: 13px; color: var(--muted); }
+  button.toggle {
+    min-width: 180px; font-size: 18px; font-weight: 600;
+  }
+  button.toggle.open { border-color: var(--ok); color: var(--ok); }
+  button.toggle.closed { border-color: var(--accent); color: var(--accent); }
+  select {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 13px;
+  }
+  .state-line { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+  .state-line .err { color: var(--err); }
+  .state-line .ok { color: var(--ok); }
+  /* 日志 */
+  #log {
+    margin: 0 22px 22px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 16px; font-size: 12.5px; color: var(--muted);
+    max-height: 160px; overflow-y: auto;
+    font-family: "Cascadia Mono", Consolas, monospace;
+  }
+  #log div { padding: 2px 0; border-bottom: 1px dashed #243047; }
+  #log .ok { color: var(--ok); }
+  #log .err { color: var(--err); }
+  #log .noop { color: var(--warn); }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NMT 小车控制台</h1>
+  <span class="sub">SERVO2 俯仰 · SERVO3 旋转 · 气杆 · 摄像头</span>
+  <span class="sub" id="conn">连接中…</span>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>摄像头</h2>
+    <div class="camera-box">
+      <img id="camImg" alt="摄像头画面" style="display:none">
+      <div class="camera-overlay" id="camOverlay">
+        <div>正在连接摄像头流…</div>
+      </div>
+    </div>
+    <div class="camera-meta">
+      <span class="badge" id="camBadge">连接中</span>
+      <span id="camInfo">—</span>
+    </div>
+    <div class="hint">摄像头被占用（Windows 相机预览/会议软件）时会自动降级为定时快照模式。</div>
+  </section>
+
+  <section class="controls">
+    <div class="panel">
+      <h2>SERVO2 · 夹爪俯仰（02 口）</h2>
+      <div class="card-row">
+        <div class="angle" id="sv2Angle">—<small>复位/抬平 0° / 下压 −80°</small></div>
+        <button class="dir" id="sv2Up">▲ 上抬</button>
+        <button class="dir" id="sv2Down">▼ 下压</button>
+        <button class="reset" id="sv2Reset">复位</button>
+        <label>步距
+          <select id="sv2Step">
+            <option value="5">5°</option>
+            <option value="15" selected>15°</option>
+            <option value="30">30°</option>
+            <option value="90">90°</option>
+          </select>
+        </label>
+      </div>
+      <div class="card-row" style="margin-top:8px">
+        <label>绝对角度 <input type="number" id="sv2Abs" step="1" style="width:76px"></label>
+        <button class="reset" id="sv2Go">转到</button>
+      </div>
+      <div class="state-line" id="sv2Line"></div>
+    </div>
+
+    <div class="panel">
+      <h2>SERVO3 · 水平旋转（03 口）</h2>
+      <div class="card-row">
+        <div class="angle" id="sv3Angle">—<small>复位 0° / 正后方 180°（仅顺时针）</small></div>
+        <button class="dir" id="sv3Ccw">◀ 逆时针</button>
+        <button class="dir" id="sv3Cw">▶ 顺时针</button>
+        <button class="reset" id="sv3Reset">复位</button>
+        <label>步距
+          <select id="sv3Step">
+            <option value="5">5°</option>
+            <option value="15" selected>15°</option>
+            <option value="30">30°</option>
+            <option value="90">90°</option>
+          </select>
+        </label>
+      </div>
+      <div class="card-row" style="margin-top:8px">
+        <label>绝对角度 <input type="number" id="sv3Abs" step="1" style="width:76px"></label>
+        <button class="reset" id="sv3Go">转到</button>
+      </div>
+      <div class="state-line" id="sv3Line"></div>
+    </div>
+
+    <div class="panel">
+      <h2>气杆（SOL2 电磁阀）</h2>
+      <div class="card-row">
+        <button class="toggle closed" id="cylBtn">切换（当前未知）</button>
+      </div>
+      <div class="state-line" id="cylLine"></div>
+    </div>
+
+    <div class="panel">
+      <h2>一键动作</h2>
+      <div class="card-row">
+        <button class="dir macro" id="faceRedBtn">🔴 面向红色</button>
+        <button class="dir macro blue" id="faceBlueBtn">🔵 面向蓝色</button>
+      </div>
+      <div class="state-line" id="macroLine"></div>
+      <div class="hint">
+        两者前 6 步相同：SERVO3 / SERVO2 复位 → 气杆张开 → SERVO2 下压（最大下压角）→
+        气杆收缩 → SERVO2 复位；「面向红色」额外把 SERVO3 顺时针转 180°（正后方）。
+        约需 5~6 秒，任一步失败即中止。
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="log"></div>
+
+<script>
+'use strict'
+
+const $ = (id) => document.getElementById(id)
+const state = {
+  busy: false,
+  servo2: null, // 当前角度（观察者视角）
+  servo3: null,
+  cylinder: null, // '张开' | '收缩' | null
+  camMode: 'init', // 'init' | 'stream' | 'snapshot'（初值不能是 stream，否则 startStream 的守卫会直接返回）
+  snapTimer: null,
+}
+
+/* ---------- 日志 ---------- */
+function log(message, cls = '') {
+  const el = document.createElement('div')
+  if (cls) el.className = cls
+  el.textContent = `[${new Date().toLocaleTimeString()}] ${message}`
+  const box = $('log')
+  box.prepend(el)
+  while (box.children.length > 60) box.lastChild.remove()
+}
+
+/* ---------- 渲染 ---------- */
+function fmtAngle(angle) {
+  if (angle === null || angle === undefined) return '—'
+  return angle > 0 ? `+${angle}°` : `${angle}°`
+}
+
+function render() {
+  $('sv2Angle').firstChild.textContent = fmtAngle(state.servo2)
+  $('sv3Angle').firstChild.textContent = fmtAngle(state.servo3)
+
+  const btn = $('cylBtn')
+  if (state.cylinder === '张开') {
+    btn.textContent = '当前：张开 — 点击收缩'
+    btn.className = 'toggle open'
+  } else if (state.cylinder === '收缩') {
+    btn.textContent = '当前：收缩 — 点击张开'
+    btn.className = 'toggle closed'
+  } else {
+    btn.textContent = '切换（当前未知）'
+    btn.className = 'toggle closed'
+  }
+
+  const disabled = state.busy
+  for (const id of ['sv2Up', 'sv2Down', 'sv2Reset', 'sv3Ccw', 'sv3Cw', 'sv3Reset', 'cylBtn', 'faceRedBtn', 'faceBlueBtn']) {
+    $(id).disabled = disabled
+  }
+  $('conn').textContent = state.busy ? '执行中…' : '就绪'
+}
+
+function setLine(id, result) {
+  const el = $(id)
+  if (!result) { el.textContent = ''; return }
+  const cls = result.ok ? (result.outcome === 'noop' ? '' : 'ok') : 'err'
+  el.innerHTML = ''
+  const span = document.createElement('span')
+  if (cls) span.className = cls
+  span.textContent = result.message ?? ''
+  el.appendChild(span)
+}
+
+/* ---------- 标定（量程/版本由服务端提供，随配置变化） ---------- */
+const cal = { ok: false, servo2: null, servo3: null, version: null }
+
+async function loadCalibration() {
+  try {
+    const res = await fetch('/api/calibration', { cache: 'no-store' })
+    const data = await res.json()
+    cal.ok = data.ok === true
+    cal.servo2 = data.servo2
+    cal.servo3 = data.servo3
+    cal.version = data.version
+    applyCalibrationToUi()
+  } catch {
+    log('标定信息获取失败（服务器不可达？），量程提示可能不准', 'err')
+  }
+}
+
+function rangeText(range, resetWord, maxWord) {
+  if (range === null) return '标定无效'
+  return `${resetWord} ${range.resetAngle}° / ${maxWord} ${range.minAngle}° ~ ${range.maxAngle}°`
+}
+
+function applyCalibrationToUi() {
+  if (!cal.ok) {
+    $('sv2Angle').querySelector('small').textContent = '标定无效，舵机已禁用'
+    $('sv3Angle').querySelector('small').textContent = '标定无效，舵机已禁用'
+    return
+  }
+  $('sv2Angle').querySelector('small').textContent =
+    rangeText(cal.servo2, '复位/抬平', '量程')
+  $('sv3Angle').querySelector('small').textContent =
+    rangeText(cal.servo3, '复位', '量程')
+  if (cal.servo2 !== null) {
+    $('sv2Abs').min = cal.servo2.minAngle
+    $('sv2Abs').max = cal.servo2.maxAngle
+    $('sv2Abs').placeholder = `${cal.servo2.minAngle} ~ ${cal.servo2.maxAngle}`
+  }
+  if (cal.servo3 !== null) {
+    $('sv3Abs').min = cal.servo3.minAngle
+    $('sv3Abs').max = cal.servo3.maxAngle
+    $('sv3Abs').placeholder = `${cal.servo3.minAngle} ~ ${cal.servo3.maxAngle}`
+  }
+  document.querySelectorAll('.angle small').forEach((el) => {
+    el.title = `标定版本 ${cal.version}`
+  })
+}
+
+/* ---------- 命令 ---------- */
+async function post(path, body = {}) {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return res.json()
+}
+
+async function run(label, path, body, applyResult) {
+  if (state.busy) return
+  state.busy = true
+  render()
+  try {
+    const result = await post(path, body)
+    applyResult(result)
+    const tag = result.ok ? (result.outcome === 'noop' ? 'noop' : 'ok') : 'err'
+    log(`${label} → ${result.message ?? JSON.stringify(result)}`, tag)
+  } catch (error) {
+    log(`${label} → 请求失败：${error.message}`, 'err')
+  } finally {
+    state.busy = false
+    render()
+  }
+}
+
+const applyServo = (key, lineId) => (result) => {
+  if (result.currentAngle !== undefined && result.currentAngle !== null) {
+    state[key] = result.currentAngle
+  }
+  setLine(lineId, result)
+}
+
+$('sv2Up').onclick = () =>
+  run('SERVO2 上抬', '/api/servo2/step', { direction: 'up', step: Number($('sv2Step').value) }, applyServo('servo2', 'sv2Line'))
+$('sv2Down').onclick = () =>
+  run('SERVO2 下压', '/api/servo2/step', { direction: 'down', step: Number($('sv2Step').value) }, applyServo('servo2', 'sv2Line'))
+$('sv2Reset').onclick = () =>
+  run('SERVO2 复位', '/api/servo2/reset', {}, applyServo('servo2', 'sv2Line'))
+
+function goAbsolute(key, lineId, label) {
+  const input = $(key === 'servo2' ? 'sv2Abs' : 'sv3Abs')
+  const value = Number(input.value)
+  const range = cal[key]
+  if (input.value === '' || !Number.isFinite(value)) {
+    log(`${label} → 请先输入数值角度`, 'err')
+    return
+  }
+  if (range !== null && (value < range.minAngle || value > range.maxAngle)) {
+    log(`${label} → 角度超量程：${value}° 超出 ${range.minAngle}° ~ ${range.maxAngle}°，未发送动作`, 'err')
+    return
+  }
+  run(`${label} 转到 ${value}°`, `/api/${key}/rotate`, { angle: value }, applyServo(key, lineId))
+}
+
+$('sv2Go').onclick = () => goAbsolute('servo2', 'sv2Line', 'SERVO2')
+$('sv3Go').onclick = () => goAbsolute('servo3', 'sv3Line', 'SERVO3')
+
+$('sv3Cw').onclick = () =>
+  run('SERVO3 顺时针', '/api/servo3/step', { direction: 'cw', step: Number($('sv3Step').value) }, applyServo('servo3', 'sv3Line'))
+$('sv3Ccw').onclick = () =>
+  run('SERVO3 逆时针', '/api/servo3/step', { direction: 'ccw', step: Number($('sv3Step').value) }, applyServo('servo3', 'sv3Line'))
+$('sv3Reset').onclick = () =>
+  run('SERVO3 复位', '/api/servo3/reset', {}, applyServo('servo3', 'sv3Line'))
+
+$('cylBtn').onclick = () =>
+  run('气杆切换', '/api/cylinder', { action: 'toggle' }, (result) => {
+    if (result.state !== undefined && result.state !== null) state.cylinder = result.state
+    setLine('cylLine', result)
+  })
+
+function runMacro(name, path) {
+  run(name, path, {}, (result) => {
+    if (Array.isArray(result.steps)) {
+      for (const s of result.steps) {
+        log(`  第 ${s.step} 步 ${s.ok ? '✓' : '✗'} ${s.label}：${s.message ?? ''}`, s.ok ? '' : 'err')
+      }
+    }
+    setLine('macroLine', result)
+    // 组合动作改变了全部执行器，等 busy 解除后立即刷新一次状态显示
+    setTimeout(pollState, 100)
+  })
+}
+
+$('faceRedBtn').onclick = () => runMacro('面向红色', '/api/action/face-red')
+$('faceBlueBtn').onclick = () => runMacro('面向蓝色', '/api/action/face-blue')
+
+/* ---------- 状态轮询 ---------- */
+async function pollState() {
+  if (state.busy) return
+  try {
+    const res = await fetch('/api/state', { cache: 'no-store' })
+    const data = await res.json()
+    if (data.servo2?.ok && data.servo2.angle !== null) state.servo2 = data.servo2.angle
+    if (data.servo3?.ok && data.servo3.angle !== null) state.servo3 = data.servo3.angle
+    if (data.cylinder?.ok && data.cylinder.state) state.cylinder = data.cylinder.state
+    if (data.calibration && data.calibration.version && data.calibration.version !== cal.version) {
+      // 服务端标定已切换（如服务重启读到了新配置）：刷新本地量程显示。
+      loadCalibration()
+    }
+    if (!data.servo2?.ok) setLine('sv2Line', data.servo2)
+    if (!data.servo3?.ok) setLine('sv3Line', data.servo3)
+    if (!data.cylinder?.ok) setLine('cylLine', data.cylinder)
+    render()
+  } catch {
+    $('conn').textContent = '状态轮询失败（服务器不可达？）'
+  }
+}
+
+/* ---------- 摄像头 ---------- */
+const camImg = $('camImg')
+const camOverlay = $('camOverlay')
+
+let streamAbort = null      // 实时流 fetch 的 AbortController
+let frameUrl = null         // 当前帧的 objectURL
+let frameCount = 0
+let fpsWindowStart = 0
+let fpsWindowFrames = 0
+
+function showOverlay(lines) {
+  camOverlay.style.display = 'flex'
+  camImg.style.display = 'none'
+  camOverlay.innerHTML = lines.map((l) => `<div>${l}</div>`).join('')
+}
+function showImage() {
+  camOverlay.style.display = 'none'
+  camImg.style.display = 'block'
+}
+
+function setBadge(mode, text) {
+  const badge = $('camBadge')
+  badge.className = `badge ${mode}`
+  badge.textContent = text
+}
+
+/** 在字节数组里从 from 开始找两字节序列。 */
+function indexOf2(buf, b0, b1, from = 0) {
+  for (let i = Math.max(0, from); i + 1 < buf.length; i++) {
+    if (buf[i] === b0 && buf[i + 1] === b1) return i
+  }
+  return -1
+}
+
+/** 用收到的完整 JPEG 帧刷新画面。 */
+function showFrame(jpeg) {
+  const blob = new Blob([jpeg], { type: 'image/jpeg' })
+  const url = URL.createObjectURL(blob)
+  const old = frameUrl
+  frameUrl = url
+  camImg.src = url
+  if (old !== null) URL.revokeObjectURL(old)
+
+  frameCount += 1
+  fpsWindowFrames += 1
+  const now = Date.now()
+  if (now - fpsWindowStart >= 1000) {
+    const fps = fpsWindowStart === 0 ? 0 : Math.round((fpsWindowFrames * 1000) / (now - fpsWindowStart))
+    $('camInfo').textContent = `实时流 · ${fps} fps · 已收 ${frameCount} 帧`
+    fpsWindowStart = now
+    fpsWindowFrames = 0
+  }
+}
+
+/**
+ * 用 fetch 读取 MJPEG 流并逐帧解出 JPEG（不依赖 <img> 对
+ * multipart/x-mixed-replace 的支持：部分浏览器对 MJPEG <img> 不触发
+ * onload/onerror，画面会一直停在占位层）。JPEG 熵编码段内 0xFF 都有
+ * 填充，所以 FF D8 / FF D9 只会出现在帧首尾，按 SOI/EOI 切帧是安全的。
+ */
+async function startStream() {
+  if (state.camMode === 'stream') return
+  state.camMode = 'stream'
+  stopSnapshot()
+  setBadge('live', '实时流')
+  $('camInfo').textContent = 'MJPEG 流连接中…'
+  frameCount = 0
+  fpsWindowStart = 0
+  fpsWindowFrames = 0
+  streamAbort = new AbortController()
+  try {
+    const res = await fetch(`/api/camera/stream?t=${Date.now()}`, {
+      signal: streamAbort.signal,
+      cache: 'no-store',
+    })
+    if (!res.ok || res.body === null) throw new Error(`HTTP ${res.status}`)
+    showImage()
+    const reader = res.body.getReader()
+    let buf = new Uint8Array(0)
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) throw new Error('流被服务器关闭')
+      const next = new Uint8Array(buf.length + value.length)
+      next.set(buf)
+      next.set(value, buf.length)
+      buf = next
+      // 解出缓冲里所有完整 JPEG 帧（SOI=FF D8 … EOI=FF D9）
+      for (;;) {
+        const start = indexOf2(buf, 0xff, 0xd8)
+        if (start === -1) {
+          buf = buf.subarray(Math.max(0, buf.length - 1))
+          break
+        }
+        const end = indexOf2(buf, 0xff, 0xd9, start + 2)
+        if (end === -1) {
+          buf = buf.subarray(start)
+          break
+        }
+        const jpeg = buf.slice(start, end + 2)
+        buf = buf.subarray(end + 2)
+        showFrame(jpeg)
+      }
+    }
+  } catch (error) {
+    if (state.camMode !== 'stream') return // 已被主动切走
+    log(`摄像头实时流失败（${error.message}），降级为快照模式`, 'noop')
+    startSnapshot()
+  } finally {
+    streamAbort = null
+  }
+}
+
+function startSnapshot() {
+  if (state.camMode === 'snapshot') return
+  state.camMode = 'snapshot'
+  if (streamAbort !== null) {
+    streamAbort.abort()
+    streamAbort = null
+  }
+  setBadge('snap', '快照模式')
+  $('camInfo').textContent = '实时流不可用，每 2 秒抓一帧快照'
+  showImage()
+  const tick = () => {
+    camImg.src = `/api/camera/snapshot.jpg?t=${Date.now()}`
+  }
+  tick()
+  state.snapTimer = setInterval(tick, 2000)
+}
+
+function stopSnapshot() {
+  if (state.snapTimer !== null) {
+    clearInterval(state.snapTimer)
+    state.snapTimer = null
+  }
+}
+
+async function pollCameraStatus() {
+  try {
+    const res = await fetch('/api/camera/status', { cache: 'no-store' })
+    const s = await res.json()
+    if (state.camMode === 'stream') {
+      // 流模式的信息行由 showFrame 的 fps 统计维护，这里只兜底报错。
+      if (s.state === 'error' && s.lastError) {
+        $('camInfo').textContent = `流出错：${s.lastError}`
+        if (s.restartCount > 0) startSnapshot()
+      }
+    } else if (state.camMode === 'snapshot' && s.state === 'streaming' && s.clients === 0) {
+      // 流恢复了且无人占用，回到实时模式。
+      startStream()
+    }
+  } catch { /* 状态轮询失败忽略 */ }
+}
+
+/* ---------- 键盘 ---------- */
+document.addEventListener('keydown', (event) => {
+  // 按住方向键不放时浏览器持续派发 repeat 事件：busy 期间的多余触发被自动
+  // 丢弃，实际步进速率 = 命令往返速率，不会堆积（按住 = 连续转动）。
+  // 空格（气杆）不响应 repeat，避免按住时来回切换。
+  if (state.busy) return
+  switch (event.key) {
+    case 'w': case 'W': case 'ArrowUp':
+      event.preventDefault(); $('sv2Up').click(); break
+    case 's': case 'S': case 'ArrowDown':
+      event.preventDefault(); $('sv2Down').click(); break
+    case 'a': case 'A': case 'ArrowLeft':
+      event.preventDefault(); $('sv3Ccw').click(); break
+    case 'd': case 'D': case 'ArrowRight':
+      event.preventDefault(); $('sv3Cw').click(); break
+    case ' ':
+      if (event.repeat) return
+      event.preventDefault(); $('cylBtn').click(); break
+  }
+})
+
+/* ---------- 启动 ---------- */
+const UI_VERSION = 'servo-cal-v1'
+fetch(`/api/ping?v=${UI_VERSION}`, { cache: 'no-store' }).catch(() => {})
+loadCalibration()
+render()
+startStream()
+pollState()
+pollCameraStatus()
+setInterval(pollState, 4000)
+setInterval(pollCameraStatus, 5000)
+</script>
+</body>
+</html>

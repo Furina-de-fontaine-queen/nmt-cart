@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "NMT 训练车驱动预设",
+    "description": "声明 NMT Driver Agent 预设：专用 Agent 只能使用 dsh-driver 插件的 nmt_* 工具，并把内置的 nmt-driver 操作手册注入系统提示。"
+  }
+}

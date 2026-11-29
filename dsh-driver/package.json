@@ -1,0 +1,39 @@
+{
+  "name": "dsh-driver",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DSH Host plugin for the NMT training cart: one-shot connectivity self-check, air cylinder, SERVO2, SERVO3 and camera-frame tools plus a bundled nmt-driver skill.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "selfcheck",
+    "nmt",
+    "robot",
+    "tools",
+    "skill"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.js",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./src/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "skills",
+    "locale/*.json",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

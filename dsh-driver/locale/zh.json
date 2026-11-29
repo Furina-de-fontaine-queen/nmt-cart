@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "NMT 训练车驱动",
+    "description": "NMT 训练车 Host 工具与技能包：一次性开机自检，气缸、SERVO2、SERVO3 状态控制，以及摄像头当前帧抓取。"
+  }
+}
