@@ -621,13 +621,67 @@ export class BoardController {
   }
 
   /**
-   * 「面向红色 / 面向蓝色」共用的抓取动作序列（SERVO2 下压抓取 + 复位）。
+   * 组合动作「面向红蓝双色面」：在侧向夹住双色面，回正后抬平并松开。
+   *
+   * 步骤（严格按序，任一步失败立即中止）：
+   *   1. SERVO3 复位（0° 正前方）、SERVO2 复位（0° 抬平）、气杆张开
+   *   2. SERVO2 下压到标定下限、SERVO3 顺时针转到标定中点（侧向）
+   *   3. 气杆收缩
+   *   4. SERVO3 复位（0° 正前方）
+   *   5. SERVO2 复位（0° 抬平）+ 气杆张开（两条命令连发，机构上同时进行）
+   *
+   * 注意：第 4 步在 SERVO2 下压状态下把 SERVO3 从侧向转回正前方，可能
+   * 擦碰周围结构；当前按需求保留，真机使用时需留意。
+   *
+   * @returns {Promise<object>} 宏执行结果（见 _executePlan）。
+   */
+  async faceRedBlue() {
+    const plan = this._redBluePlan()
+    if (!Array.isArray(plan)) return plan
+    return this._executePlan('face-red-blue', '面向红蓝双色面', plan)
+  }
+
+  /**
+   * 「面向红蓝双色面」的步骤计划：在 SERVO2 下压位转到 SERVO3 行程中点
+   * （侧向/双色面）夹取，再回正、抬平并松开。
+   *
+   * 侧向角由标定推导：SERVO3 从复位位（正前方）顺时针走完整个行程即到
+   * 正后方，双色面位于行程中点（当前 0°~180° 标定 → 90°）；重新标定后
+   * 动作语义自动跟随，不写死角度。
    *
    * @returns {Array<{ label: string, run: () => Promise<object>, settleMs: number }>}
    */
-  _facePlan() {
-    // 动作语义 = 「走到行程端点」：下压目标取 SERVO2 量程下限（标定 min 点），
-    // 不要求某个写死的机械姿态；整套动作开始前先校验标定与目标可达性。
+  _redBluePlan() {
+    const plan = this._grabPlan()
+    if (!Array.isArray(plan)) return plan
+    // _grabPlan() 已确认两个舵机标定有效，这里必有映射。
+    const geo3 = servoGeo('servo3')
+    const sideAngle = Math.round(geo3.resetAngle + (geo3.maxAngle - geo3.resetAngle) / 2)
+    plan.push(
+      {
+        label: `SERVO3 顺时针转到标定中点 ${sideAngle}°（侧向/双色面）`,
+        run: () => this.servoRotate('servo3', sideAngle),
+        settleMs: MACRO_SETTLE_MS.servo,
+      },
+      { label: '气杆收缩', run: () => this.cylinder('retract'), settleMs: MACRO_SETTLE_MS.cylinder },
+      { label: 'SERVO3 复位（0° 正前方）', run: () => this.servoRotate('servo3', 0), settleMs: MACRO_SETTLE_MS.servo },
+      // 最后两步连发（settle=0）：SERVO2 抬平与气杆张开在机构上同时进行。
+      { label: 'SERVO2 复位（0° 抬平）', run: () => this.servoRotate('servo2', 0), settleMs: 0 },
+      { label: '气杆张开', run: () => this.cylinder('extend'), settleMs: 0 },
+    )
+    return plan
+  }
+
+  /**
+   * 「面向红色 / 面向蓝色 / 面向红蓝双色面」共用的前 4 步：
+   * SERVO3 / SERVO2 复位 → 气杆张开 → SERVO2 下压到行程端点。
+   *
+   * 动作语义 = 「走到行程端点」：下压目标取 SERVO2 量程下限（标定 min 点），
+   * 不要求某个写死的机械姿态；整套动作开始前先校验标定与目标可达性。
+   *
+   * @returns {Array<{ label: string, run: () => Promise<object>, settleMs: number }>}
+   */
+  _grabPlan() {
     const geo2 = servoGeo('servo2')
     const geo3 = servoGeo('servo3')
     if (geo2 === null || geo3 === null) {
@@ -650,9 +704,23 @@ export class BoardController {
         run: () => this.servoRotate('servo2', downTarget),
         settleMs: MACRO_SETTLE_MS.servo,
       },
+    ]
+  }
+
+  /**
+   * 「面向红色 / 面向蓝色」共用的抓取动作序列：
+   * _grabPlan() 的 4 步 + 气杆收缩 + SERVO2 复位。
+   *
+   * @returns {Array<{ label: string, run: () => Promise<object>, settleMs: number }>}
+   */
+  _facePlan() {
+    const plan = this._grabPlan()
+    if (!Array.isArray(plan)) return plan
+    plan.push(
       { label: '气杆收缩', run: () => this.cylinder('retract'), settleMs: MACRO_SETTLE_MS.cylinder },
       { label: 'SERVO2 复位（0° 抬平）', run: () => this.servoRotate('servo2', 0), settleMs: MACRO_SETTLE_MS.servo },
-    ]
+    )
+    return plan
   }
 
   /**

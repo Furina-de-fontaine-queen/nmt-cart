@@ -102,6 +102,7 @@
   button.dir { min-width: 104px; font-size: 17px; }
   button.macro { min-width: 180px; border-color: var(--err); }
   button.macro.blue { border-color: var(--accent); }
+  button.macro.split { border-color: #b06cff; }
   button.reset { padding: 8px 14px; font-size: 13px; color: var(--muted); }
   button.toggle {
     min-width: 180px; font-size: 18px; font-weight: 600;
@@ -213,12 +214,14 @@
       <div class="card-row">
         <button class="dir macro" id="faceRedBtn">🔴 面向红色</button>
         <button class="dir macro blue" id="faceBlueBtn">🔵 面向蓝色</button>
+        <button class="dir macro split" id="faceRedBlueBtn">🔴🔵 面向红蓝双色面</button>
       </div>
       <div class="state-line" id="macroLine"></div>
       <div class="hint">
-        两者前 6 步相同：SERVO3 / SERVO2 复位 → 气杆张开 → SERVO2 下压（最大下压角）→
-        气杆收缩 → SERVO2 复位；「面向红色」额外把 SERVO3 顺时针转 180°（正后方）。
-        约需 5~6 秒，任一步失败即中止。
+        「面向红色」「面向蓝色」前 4 步相同：SERVO3 / SERVO2 复位 → 气杆张开 → SERVO2 下压；
+        「面向红色」随后在正前方夹取、抬平并转 180°（正后方），「面向蓝色」夹取抬平后留在正前方。
+        「面向红蓝双色面」在下压位顺时针转到标定中点（当前 90°）夹取，回正后同时抬平并松开。
+        约需 6~7 秒，任一步失败即中止。
       </div>
     </div>
   </section>
@@ -272,7 +275,7 @@ function render() {
   }
 
   const disabled = state.busy
-  for (const id of ['sv2Up', 'sv2Down', 'sv2Reset', 'sv3Ccw', 'sv3Cw', 'sv3Reset', 'cylBtn', 'faceRedBtn', 'faceBlueBtn']) {
+  for (const id of ['sv2Up', 'sv2Down', 'sv2Reset', 'sv3Ccw', 'sv3Cw', 'sv3Reset', 'cylBtn', 'faceRedBtn', 'faceBlueBtn', 'faceRedBlueBtn']) {
     $(id).disabled = disabled
   }
   $('conn').textContent = state.busy ? '执行中…' : '就绪'
@@ -423,6 +426,7 @@ function runMacro(name, path) {
 
 $('faceRedBtn').onclick = () => runMacro('面向红色', '/api/action/face-red')
 $('faceBlueBtn').onclick = () => runMacro('面向蓝色', '/api/action/face-blue')
+$('faceRedBlueBtn').onclick = () => runMacro('面向红蓝双色面', '/api/action/face-red-blue')
 
 /* ---------- 状态轮询 ---------- */
 async function pollState() {
@@ -621,7 +625,7 @@ document.addEventListener('keydown', (event) => {
 })
 
 /* ---------- 启动 ---------- */
-const UI_VERSION = 'servo-cal-v1'
+const UI_VERSION = 'servo-cal-v2'
 fetch(`/api/ping?v=${UI_VERSION}`, { cache: 'no-store' }).catch(() => {})
 loadCalibration()
 render()
