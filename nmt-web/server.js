@@ -14,6 +14,7 @@
  *   POST /api/cylinder            { action: 'toggle'|'extend'|'retract'|'safe'|'status' }
  *   POST /api/action/face-red     一键组合动作「面向红色」（7 步，失败即中止）
  *   POST /api/action/face-blue    一键组合动作「面向蓝色」（6 步，失败即中止）
+ *   POST /api/action/face-red-blue 一键组合动作「面向红蓝双色面」（9 步，失败即中止）
  *   GET  /api/camera/stream       MJPEG 实时流（常驻 ffmpeg，多客户端共享）
  *   GET  /api/camera/snapshot.jpg 单帧 JPEG（流在跑时直接复用流的最新帧）
  *   GET  /api/camera/status       流枢纽状态（前端据此在流/快照模式间切换）
@@ -159,6 +160,7 @@ const ACTION_ROUTES = {
   '/api/cylinder': (body) => board.cylinder(body.action ?? 'toggle'),
   '/api/action/face-red': () => board.faceRed(),
   '/api/action/face-blue': () => board.faceBlue(),
+  '/api/action/face-red-blue': () => board.faceRedBlue(),
 }
 
 const server = createServer(async (req, res) => {
