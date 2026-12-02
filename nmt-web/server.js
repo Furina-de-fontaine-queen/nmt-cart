@@ -12,8 +12,8 @@
  *   POST /api/servo2/rotate       { angle }  绝对角度（−80~0，0=复位/抬平）
  *   POST /api/servo3/rotate       { angle }  绝对角度（0~180，0=复位/正前方）
  *   POST /api/cylinder            { action: 'toggle'|'extend'|'retract'|'safe'|'status' }
- *   POST /api/action/face-red     一键组合动作「面向红色」（7 步，失败即中止）
- *   POST /api/action/face-blue    一键组合动作「面向蓝色」（6 步，失败即中止）
+ *   POST /api/action/face-red     一键组合动作「面向红色」（6 步，失败即中止）
+ *   POST /api/action/face-blue    一键组合动作「面向蓝色」（7 步，失败即中止）
  *   POST /api/action/face-red-blue 一键组合动作「面向红蓝双色面」（9 步，失败即中止）
  *   GET  /api/camera/stream       MJPEG 实时流（常驻 ffmpeg，多客户端共享）
  *   GET  /api/camera/snapshot.jpg 单帧 JPEG（流在跑时直接复用流的最新帧）
