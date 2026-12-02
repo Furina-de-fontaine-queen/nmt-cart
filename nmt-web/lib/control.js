@@ -579,17 +579,36 @@ export class BoardController {
   }
 
   /**
-   * 组合动作「面向红色」：把夹爪转到小车的另一侧（正后方）。
+   * 组合动作「面向红色」：正前方下压抓取，抬平后收手，夹爪留在正前方。
    *
    * 步骤（严格按序，任一步失败立即中止，不再执行后续步骤）：
    *   1. SERVO3 复位（0° 正前方）、SERVO2 复位（0° 抬平）、气杆张开
-   *   2. SERVO2 下压到 −80°（下压极限）
+   *   2. SERVO2 下压到行程端点（标定 min 点）
+   *   3. 气杆收缩
+   *   4. SERVO2 复位（0° 抬平）——动作到此结束，不转 SERVO3
+   *
+   * @returns {Promise<object>} 宏执行结果（见 _executePlan）。
+   */
+  async faceRed() {
+    const plan = this._facePlan()
+    if (!Array.isArray(plan)) return plan
+    plan[plan.length - 1].settleMs = 0 // 最后一步无需再等稳定
+    return this._executePlan('face-red', '面向红色', plan)
+  }
+
+  /**
+   * 组合动作「面向蓝色」：与「面向红色」相同的抓取动作，最后再把夹爪
+   * 转到小车的另一侧（正后方）。
+   *
+   * 步骤（严格按序，任一步失败立即中止，不再执行后续步骤）：
+   *   1. SERVO3 复位（0° 正前方）、SERVO2 复位（0° 抬平）、气杆张开
+   *   2. SERVO2 下压到行程端点（标定 min 点）
    *   3. 气杆收缩
    *   4. SERVO2 复位（0° 抬平）、SERVO3 顺时针转到 180°（正后方）
    *
    * @returns {Promise<object>} 宏执行结果（见 _executePlan）。
    */
-  async faceRed() {
+  async faceBlue() {
     const plan = this._facePlan()
     if (!Array.isArray(plan)) return plan
     const geo3 = servoGeo('servo3')
@@ -598,25 +617,6 @@ export class BoardController {
       run: () => this.servoRotate('servo3', geo3.maxAngle),
       settleMs: 0,
     })
-    return this._executePlan('face-red', '面向红色', plan)
-  }
-
-  /**
-   * 组合动作「面向蓝色」：与「面向红色」相同的抓取动作，但最后不转
-   * SERVO3，夹爪保持在正前方（蓝色侧）。
-   *
-   * 步骤（严格按序，任一步失败立即中止，不再执行后续步骤）：
-   *   1. SERVO3 复位（0° 正前方）、SERVO2 复位（0° 抬平）、气杆张开
-   *   2. SERVO2 下压到 −80°（下压极限）
-   *   3. 气杆收缩
-   *   4. SERVO2 复位（0° 抬平）
-   *
-   * @returns {Promise<object>} 宏执行结果（见 _executePlan）。
-   */
-  async faceBlue() {
-    const plan = this._facePlan()
-    if (!Array.isArray(plan)) return plan
-    plan[plan.length - 1].settleMs = 0 // 最后一步无需再等稳定
     return this._executePlan('face-blue', '面向蓝色', plan)
   }
 
@@ -628,7 +628,7 @@ export class BoardController {
    *   2. SERVO2 下压到标定下限、SERVO3 顺时针转到标定中点（侧向）
    *   3. 气杆收缩
    *   4. SERVO3 复位（0° 正前方）
-   *   5. SERVO2 复位（0° 抬平）+ 气杆张开（两条命令连发，机构上同时进行）
+   *   5. 气杆张开 + SERVO2 复位（0° 抬平）（两条命令连发，机构上同时进行）
    *
    * 注意：第 4 步在 SERVO2 下压状态下把 SERVO3 从侧向转回正前方，可能
    * 擦碰周围结构；当前按需求保留，真机使用时需留意。
@@ -665,9 +665,9 @@ export class BoardController {
       },
       { label: '气杆收缩', run: () => this.cylinder('retract'), settleMs: MACRO_SETTLE_MS.cylinder },
       { label: 'SERVO3 复位（0° 正前方）', run: () => this.servoRotate('servo3', 0), settleMs: MACRO_SETTLE_MS.servo },
-      // 最后两步连发（settle=0）：SERVO2 抬平与气杆张开在机构上同时进行。
-      { label: 'SERVO2 复位（0° 抬平）', run: () => this.servoRotate('servo2', 0), settleMs: 0 },
+      // 最后两步连发（settle=0）：先松开气杆、再把 SERVO2 抬平，机构上同时进行。
       { label: '气杆张开', run: () => this.cylinder('extend'), settleMs: 0 },
+      { label: 'SERVO2 复位（0° 抬平）', run: () => this.servoRotate('servo2', 0), settleMs: 0 },
     )
     return plan
   }
@@ -710,6 +710,7 @@ export class BoardController {
   /**
    * 「面向红色 / 面向蓝色」共用的抓取动作序列：
    * _grabPlan() 的 4 步 + 气杆收缩 + SERVO2 复位。
+   * 「面向红色」到此为止；「面向蓝色」在此基础上再追加一步 SERVO3 转向。
    *
    * @returns {Array<{ label: string, run: () => Promise<object>, settleMs: number }>}
    */
